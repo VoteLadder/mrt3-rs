@@ -4,6 +4,18 @@ Generate a backing track from live audio or a WAV file with [Google DeepMind Mag
 
 **Listen first:** [10-second input](tests/fixtures/input_10s.wav) · [generated bass only](examples/bass.wav). The input is a synthetic two-tone test, not a performance. Download the WAV files if GitHub does not show an audio player.
 
+## Web controls
+
+After building and packaging below, start the dashboard from the project root. Replace the example with this computer's private IPv4 address and subnet prefix, as shown by `ip -br -4 address`:
+
+```bash
+python3 web/home.py --lan 192.168.1.189/24 --port 8766
+```
+
+Open http://127.0.0.1:8766/ on the computer running MRT3. This control page selects the **computer's** PipeWire audio devices; it does not capture a remote browser's microphone or stream the output to that browser. Use headphones to prevent feedback. Start loads and warms the model; initial startup can take a minute. Choose an input and output, enable mono for a single-channel input, and choose a role and prompt. With the home wrapper described in [implementation and setup](docs/IMPLEMENTATION.md), you can test the microphone, adjust its start threshold, record the generated band, and listen to saved takes.
+
+**LAN security:** the optional home wrapper has no login, and anyone on its allowed subnet can control the engine and access saved takes. Use only on a trusted network; do not expose it to the public internet. The IP address shown in examples is a private LAN address: substitute your own.
+
 ## Try an existing installation
 
 From the project root, after packaging:
@@ -32,6 +44,8 @@ pw-play my-bass.wav
 Replace the input with your own 48 kHz mono or stereo WAV. Output files must be new. See [runtime controls](docs/RUNTIME.md) and [benchmark results](BENCHMARKS.md).
 
 ## Build from a fresh clone
+
+**Experimental:** these are the steps used on the development workstation, not a verified clean-machine installation. Local dependencies, GPU memory, drivers and disk requirements may differ; report build failures with the relevant logs (remove personal details first).
 
 The repository contains source and test audio, **not** model weights, CUDA libraries or compiled GPU programs. The target is Linux x86-64 with an RTX A4000 (16 GB), a CUDA 12 compatible NVIDIA driver, a current Rust toolchain (edition 2024), a C++17 compiler, `pkg-config`, ALSA development headers, `uv` and Git. For live audio, install PipeWire and its ALSA plugin. Use a disk with space for the checkpoint, virtual environment, exported engines and local package. Setup needs internet; use only trusted model files and compiled programs.
 

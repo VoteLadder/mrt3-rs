@@ -26,10 +26,19 @@ struct Opt {
     role: String,
     #[arg(long)]
     list_devices: bool,
+    /// Probe the same input as live mode, without loading the model or playing sound.
+    #[arg(long, requires = "live")]
+    check_mic: bool,
+    /// Play the captured test once through the selected output after capture ends.
+    #[arg(long, requires = "check_mic")]
+    replay_mic: bool,
     #[arg(long,required_unless_present_any=["live","list_devices","loopback"])]
     input: Option<PathBuf>,
     #[arg(long, requires = "input")]
     output: Option<PathBuf>,
+    /// Save generated stereo audio before mixing, during live or paced operation.
+    #[arg(long, conflicts_with_all=["input","list_devices"])]
+    record: Option<PathBuf>,
     /// Open audio hardware; never implied by an offline run.
     #[arg(long,conflicts_with_all=["input","loopback"])]
     live: bool,
@@ -269,6 +278,13 @@ fn controls() -> (mpsc::Receiver<Control>, mpsc::SyncSender<String>) {
     });
     (rx, prompt_tx)
 }
+mod gate;
+use gate::InputGate;
+
+fn level_db(x: &Frame) -> f32 {
+    let rms2 = x.iter().map(|s| s * s).sum::<f32>() / FRAME_VALUES as f32;
+    10. * rms2.max(1e-10).log10()
+}
 fn stream(
     o: &Opt,
     p: &mut Pipeline,
@@ -276,11 +292,46 @@ fn stream(
     mut w: Worker,
     limit: Option<u64>,
 ) -> Result<()> {
+    let recording = if let Some(path) = &o.record {
+        ensure!(!path.exists(), "Recording already exists");
+        let path = path.clone();
+        let tmp = path.with_added_extension("part");
+        let mut wav = hound::WavWriter::new(
+            new_file(&tmp)?,
+            hound::WavSpec {
+                channels: 2,
+                sample_rate: 48000,
+                bits_per_sample: 16,
+                sample_format: hound::SampleFormat::Int,
+            },
+        )?;
+        let (tx, audio) = mpsc::sync_channel::<Frame>(128);
+        let task = thread::spawn(move || -> Result<()> {
+            for frame in audio {
+                for v in frame {
+                    wav.write_sample((v * 32768.).round() as i16)?;
+                }
+            }
+            let samples = wav.duration();
+            wav.finalize()?;
+            if samples > 0 {
+                std::fs::hard_link(&tmp, &path)?;
+                std::fs::remove_file(tmp)?;
+            }
+            Ok(())
+        });
+        Some((tx, task))
+    } else {
+        None
+    };
     let (rx, prompts) = controls();
     let start = Instant::now();
     let mut changed = 0;
     let mut applied = 0;
     let mut idle = start;
+    let mut gate = InputGate::default();
+    let mut peak_db = -100f32;
+    let mut meter_count = 0;
     eprintln!("Running. Commands with Enter: + / - (5 ms), role NAME, prompt TEXT, q");
     'outer: loop {
         let elapsed = start.elapsed().as_secs();
@@ -330,11 +381,46 @@ fn stream(
             continue;
         };
         idle = Instant::now();
-        let t = Instant::now();
-        if let Some(b) = p.push(x)? {
-            w.queue(&b.dry, &b.wet, o.dry_wet);
-            stats.add(&b, t.elapsed().as_secs_f64() * 1000.)?;
+        let db = level_db(&x);
+        let was_open = gate.open;
+        let accepted = gate.feed(x, db);
+        peak_db = peak_db.max(db);
+        meter_count += 1;
+        if meter_count >= 6 || gate.open != was_open {
+            eprintln!(
+                "input_db={peak_db:.0} gate={}",
+                if gate.open { "open" } else { "waiting" }
+            );
+            meter_count = 0;
+            peak_db = -100.;
         }
+        if !accepted {
+            continue;
+        }
+        if !was_open {
+            eprintln!(
+                "Band triggered: 3 of 5 frames at or above {} dBFS, last {db:.1} dBFS",
+                gate.threshold_db()
+            );
+        }
+        for x in gate.pending.drain(..) {
+            let t = Instant::now();
+            if let Some(b) = p.push(x)? {
+                w.queue(&b.dry, &b.wet, o.dry_wet);
+                if let Some((tx, _)) = &recording {
+                    ensure!(
+                        tx.try_send(b.wet).is_ok(),
+                        "Recording writer stalled or failed"
+                    );
+                }
+                stats.add(&b, t.elapsed().as_secs_f64() * 1000.)?;
+            }
+        }
+    }
+    if let Some((tx, task)) = recording {
+        drop(tx);
+        task.join()
+            .map_err(|_| anyhow::anyhow!("Recording thread failed"))??;
     }
     println!(
         "played_pairs={} dropped_frames={} underruns={} device_errors={} prompt_updates={} offset_ms={}",
@@ -346,6 +432,23 @@ fn stream(
         w.stats.offset.load(Relaxed)
     );
     Ok(())
+}
+#[test]
+fn waits_for_sustained_signal() {
+    let mut g = InputGate::new(-38.);
+    for db in [
+        -100., -40., -40., -39., -39., -38., -31., -53., -53., -53., -53., -53.,
+    ] {
+        assert!(!g.feed([0.; FRAME_VALUES], db));
+    }
+    for (i, db) in [-36., -46., -35., -50., -33.].into_iter().enumerate() {
+        assert_eq!(g.feed([(i + 1) as f32; FRAME_VALUES], db), i == 4);
+    }
+    assert_eq!(
+        g.pending.drain(..).map(|f| f[0]).collect::<Vec<_>>(),
+        [1., 2., 3., 4., 5.]
+    );
+    assert!(g.feed([0.; FRAME_VALUES], -100.));
 }
 fn main() -> Result<()> {
     let o = Opt::parse();
@@ -364,6 +467,70 @@ fn main() -> Result<()> {
         o.input.is_none() || o.output.is_some() || o.benchmark,
         "Provide --output or --benchmark"
     );
+    if o.check_mic {
+        let (mut w, _streams) = duplex::open(
+            o.input_device.as_deref(),
+            o.output_device.as_deref(),
+            o.mono,
+            0,
+        )?;
+        let start = Instant::now();
+        let mut levels = Vec::new();
+        let mut preview = Vec::with_capacity(if o.replay_mic { 160 } else { 0 });
+        while start.elapsed() < Duration::from_secs(6) {
+            if let Ok(x) = w.incoming.pop() {
+                levels.push(level_db(&x));
+                if o.replay_mic {
+                    preview.push(x);
+                }
+            } else {
+                thread::sleep(Duration::from_millis(1));
+            }
+        }
+        ensure!(
+            levels.len() > 100 && w.stats.errors.load(Relaxed) == 0,
+            "Missing microphone frames"
+        );
+        if o.replay_mic {
+            let target = (preview.len() * FRAME_VALUES / 2) as u64;
+            let playback = Instant::now();
+            for (i, frame) in preview.iter().enumerate() {
+                w.queue(frame, frame, 0.);
+                thread::sleep(
+                    Duration::from_millis(40 * (i + 1) as u64).saturating_sub(playback.elapsed()),
+                );
+            }
+            while w.stats.played.load(Relaxed) < target
+                && playback.elapsed() < Duration::from_secs(8)
+            {
+                thread::sleep(Duration::from_millis(5));
+            }
+            ensure!(
+                w.stats.played.load(Relaxed) >= target && w.stats.errors.load(Relaxed) == 0,
+                "Test playback incomplete"
+            );
+            thread::sleep(Duration::from_millis(150));
+        }
+        let best = levels
+            .windows(5)
+            .map(|s| {
+                let mut a = [0.; 5];
+                a.copy_from_slice(s);
+                a.sort_by(f32::total_cmp);
+                a[2]
+            })
+            .fold(-100f32, f32::max);
+        let mut quiet = levels[..40].to_vec();
+        quiet.sort_by(f32::total_cmp);
+        println!(
+            "{} {:.1} {:.1} {:.1}",
+            levels.len(),
+            quiet[20],
+            levels.iter().copied().fold(-100f32, f32::max),
+            best
+        );
+        return Ok(());
+    }
     let home = std::env::var_os("MRT3_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
@@ -440,6 +607,9 @@ fn main() -> Result<()> {
         } else {
             eprintln!("PJRT allocator stats unavailable");
         }
+    }
+    if stats.count == 0 && o.live {
+        return Ok(());
     }
     stats.report()
 }

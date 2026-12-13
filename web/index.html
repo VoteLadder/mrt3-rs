@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0d12">
+<title>MRT3 — live backing band</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip-link" href="#setup">Skip to controls</a>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M4 14v-4"/><path d="M8 18V6"/><path d="M12 16V8"/><path d="M16 20V4"/><path d="M20 13v-2"/>
+      </svg>
+    </span>
+    <div class="brand-text">
+      <h1>MRT3</h1>
+      <p>Live backing band</p>
+    </div>
+  </div>
+
+  <div class="status-pill" id="statusPill" data-tone="idle" role="status" aria-live="polite">
+    <span class="status-dot" aria-hidden="true"></span>
+    <span id="statusLabel">Checking…</span>
+  </div>
+</header>
+
+<main class="layout">
+
+  <aside class="notice" role="note">
+    <span class="notice-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 14v-2a8 8 0 0 1 16 0v2"/>
+        <rect x="2.5" y="13.5" width="4.5" height="7" rx="2"/>
+        <rect x="17" y="13.5" width="4.5" height="7" rx="2"/>
+      </svg>
+    </span>
+    <div class="notice-body">
+      <strong>Sound comes out of the computer running MRT3 — not this device.</strong>
+      <p>Wear headphones <em>on that computer</em> and keep the volume low. Otherwise its microphone hears the backing track and the music turns to mush.</p>
+    </div>
+    <button class="tip" type="button"
+      data-tip="The audio engine runs on the server machine next to your instrument. This page is only the remote control, so nothing comes out of your phone's speaker. Plug headphones into the machine's output device and start quiet."
+      aria-label="More about where the sound comes from">?</button>
+  </aside>
+
+  <!-- ─────────────── left column ─────────────── -->
+  <div class="col col-setup">
+
+    <section class="card" id="setup" aria-labelledby="setupTitle">
+      <header class="card-head">
+        <span class="step">1</span>
+        <div>
+          <h2 id="setupTitle">Set up</h2>
+          <p>Pick your gear, choose the band, describe the vibe.</p>
+        </div>
+      </header>
+
+      <div class="group">
+        <div class="field">
+          <div class="field-head">
+            <label for="inputDevice">Your instrument comes in on</label>
+            <button class="tip" type="button"
+              data-tip="This is the microphone or audio interface input the instrument is plugged into on the server machine. “System default” follows whatever that machine is set to."
+              aria-label="Help: input device">?</button>
+            <button class="icon-btn refresh" id="refreshDevices" type="button" title="Look for devices again" aria-label="Refresh device list">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>
+              </svg>
+            </button>
+          </div>
+          <div class="select-wrap">
+            <select id="inputDevice" autocomplete="off">
+              <option value="">Loading devices…</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="outputDevice">You hear it on</label>
+            <button class="tip" type="button"
+              data-tip="Where the finished mix goes — normally your headphones or monitors. Use the same device you would use to listen to any other audio on the server machine."
+              aria-label="Help: output device">?</button>
+          </div>
+          <div class="select-wrap">
+            <select id="outputDevice" autocomplete="off">
+              <option value="">Loading devices…</option>
+            </select>
+          </div>
+          <p class="hint">Both lists come from the computer running MRT3 — not from this device.</p>
+        </div>
+
+        <div class="field row-field">
+          <div class="switch-text">
+            <label for="mono">My input is mono</label>
+            <button class="tip" type="button"
+              data-tip="Turn this on when the instrument arrives on a single channel — a mic, a guitar DI, a mono pedal. It copies that one channel to both sides instead of expecting a stereo pair."
+              aria-label="Help: mono input">?</button>
+            <small>One cable, one channel. Off means stereo.</small>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="mono">
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="field">
+          <div class="field-head">
+            <label id="roleLabel">The band plays</label>
+            <button class="tip" type="button"
+              data-tip="Choose which parts the model invents to go with your playing. You keep playing your instrument; it fills in the rest, live."
+              aria-label="Help: band role">?</button>
+          </div>
+          <div class="chips" id="roleChips" role="radiogroup" aria-labelledby="roleLabel"></div>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="prompt">Describe the sound</label>
+            <button class="tip" type="button"
+              data-tip="Plain words work best: instrument, mood, genre. “Warm upright bass, lazy swing feel” beats “good”. You can change it mid-song without stopping."
+              aria-label="Help: style prompt">?</button>
+          </div>
+          <textarea id="prompt" rows="3" maxlength="200" spellcheck="true"
+            placeholder="warm upright bass, laid-back jazz feel"></textarea>
+          <div class="chips chips-small" id="promptIdeas" aria-label="Prompt ideas"></div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="field">
+          <div class="field-head">
+            <label for="mix">Mix: your playing ↔ the band</label>
+            <button class="tip" type="button"
+              data-tip="0% plays only your own instrument (slightly delayed). 100% plays only the generated band. In between blends the two. For jam sessions most people sit around 70% band."
+              aria-label="Help: mix">?</button>
+            <output class="value" id="mixValue" for="mix">70%</output>
+          </div>
+          <input type="range" id="mix" min="0" max="100" step="1" value="70"
+                 aria-describedby="mixHints">
+          <div class="range-hints" id="mixHints">
+            <span>just me</span><span>just the band</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="offsetValue">Timing offset</label>
+            <button class="tip" type="button"
+              data-tip="Shifts the band earlier or later in 5 ms steps. Positive numbers push it later. If the groove feels ahead of you, nudge it one or two steps and listen."
+              aria-label="Help: timing offset">?</button>
+            <output class="value" id="offsetValue" aria-live="polite"><span id="offsetText">0 ms</span></output>
+          </div>
+          <div class="stepper">
+            <button class="icon-btn" type="button" id="offsetDown" aria-label="Shift band earlier">−</button>
+            <div class="stepper-track" aria-hidden="true"><span class="stepper-thumb" id="offsetThumb"></span></div>
+            <button class="icon-btn" type="button" id="offsetUp" aria-label="Shift band later">+</button>
+          </div>
+          <p class="hint" id="offsetHint">Each tap moves 5 ms · range −200 to +400 ms</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ─────────────── right column ─────────────── -->
+  <div class="col col-run">
+
+    <section class="card transport" id="transport" aria-labelledby="transportTitle">
+      <header class="card-head">
+        <span class="step step-2">2</span>
+        <div>
+          <h2 id="transportTitle">Start playing</h2>
+          <p id="transportSub">The model warms up once, then listens and answers.</p>
+        </div>
+      </header>
+
+      <label style="display:flex;align-items:center;gap:10px;margin:14px 0"><input type="checkbox" id="saveBand" style="width:20px;height:20px;accent-color:#ffc15a"> Record band only (WAV)</label>
+      <p style="font-size:13px;margin-bottom:12px">Select before Start. Stop to save. No direct mic track. Anyone on home Wi-Fi can replay saved takes.</p>
+      <div style="margin:12px 0"><span id="signalText">Input level · Press Start to listen</span>
+      <meter id="signalMeter" aria-label="Microphone level in dBFS" min="-80" max="0" value="-80" style="display:block;width:100%;height:20px"></meter></div>
+      <div style="margin:12px 0;line-height:1.5">
+        <p>The computer reads the microphone directly. No browser permission is needed.</p>
+        <button class="btn" id="micTest" type="button">Test microphone &amp; replay</button>
+        <p id="micResult" role="status">Stay quiet for 2 seconds, then play or speak for 4 seconds. Then listen on your selected output. Nothing is saved.</p>
+        <label for="gateDb">Start level: <output id="gateValue">−38</output> dBFS</label>
+        <input type="range" style="width:100%" id="gateDb" min="-60" max="-20" value="-38">
+        <small>Left: quieter sounds trigger the band. Right: louder sounds only.</small>
+      </div>
+      <button class="transport-btn" id="mainButton" type="button" data-mode="start">
+        <span class="transport-icon" aria-hidden="true">
+          <svg class="ic-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5a1 1 0 0 1 1.5-.87l9 6.5a1 1 0 0 1 0 1.74l-9 6.5A1 1 0 0 1 8 18.5z"/></svg>
+          <svg class="ic-stop" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+          <span class="spinner" aria-hidden="true"></span>
+        </span>
+        <span class="transport-label" id="mainButtonLabel">Start</span>
+      </button>
+
+      <p class="transport-note" id="transportNote">Starting loads the model and opens your audio devices. First start can take a minute.</p>
+
+      <p class="inline-error" id="actionError" role="alert" hidden></p>
+
+      <div id="takes" hidden style="margin:14px 0">
+        <label for="takeList">Saved takes</label>
+        <select id="takeList" style="width:100%;margin:8px 0"></select>
+        <audio id="replay" controls preload="metadata" style="width:100%;display:block"></audio>
+        <a id="downloadTake" download style="color:#ffcb76;display:inline-block;margin-top:8px">Download WAV</a>
+      </div>
+      <dl class="stats">
+        <div><dt>Elapsed</dt><dd id="statElapsed">0:00</dd></div>
+        <div><dt>Band</dt><dd id="statRole">Bass</dd></div>
+        <div><dt>Mix</dt><dd id="statMix">70%</dd></div>
+      </dl>
+    </section>
+
+    <section class="card live" id="liveCard" aria-labelledby="liveTitle">
+      <header class="card-head">
+        <span class="step step-3">3</span>
+        <div>
+          <h2 id="liveTitle">Change it live</h2>
+          <p>No need to stop — talk to the band mid-song.</p>
+        </div>
+        <button class="tip" type="button"
+          data-tip="Changes arrive while the audio keeps running. A prompt change takes a moment to work through; role and timing are quicker."
+          aria-label="Help: live changes">?</button>
+      </header>
+
+      <div class="live-body" id="liveBody" aria-disabled="true">
+        <p class="live-locked" id="liveLocked">Start the band to unlock these.</p>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="livePrompt">New direction</label>
+          </div>
+          <div class="inline-input">
+            <input type="text" id="livePrompt" maxlength="200" placeholder="make it busier, add swing"
+                   autocomplete="off" disabled>
+            <button class="btn small" id="sendPrompt" type="button" disabled>Send</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label id="liveRoleLabel">Switch the band</label>
+          </div>
+          <div class="chips" id="liveRoleChips" role="radiogroup" aria-labelledby="liveRoleLabel"></div>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <span class="label-like">Nudge the timing</span>
+            <output class="value"><span id="liveOffsetText">0 ms</span></output>
+          </div>
+          <div class="stepper">
+            <button class="icon-btn" type="button" id="liveOffsetDown" aria-label="Band earlier" disabled>−</button>
+            <div class="stepper-track" aria-hidden="true"><span class="stepper-thumb" id="liveOffsetThumb"></span></div>
+            <button class="icon-btn" type="button" id="liveOffsetUp" aria-label="Band later" disabled>+</button>
+          </div>
+          <div class="range-hints"><span>earlier</span><span>later</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card logs" aria-labelledby="logsTitle">
+      <header class="card-head tight">
+        <div class="logs-title">
+          <h2 id="logsTitle">Activity</h2>
+          <span class="badge" id="logCount" title="Log lines">0 lines</span>
+        </div>
+        <div class="logs-tools">
+          <button class="ghost-btn" id="copyLogs" type="button" title="Copy the log to the clipboard">Copy</button>
+          <button class="ghost-btn" id="toggleScroll" type="button" aria-pressed="true" title="Follow new lines">Follow</button>
+        </div>
+      </header>
+      <div class="console" id="console" role="log" aria-live="off" tabindex="0">
+        <p class="console-empty">Nothing yet. Messages from the engine show up here.</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>Runs locally on your machine · no cloud, no accounts</span>
+  <span class="foot-sep" aria-hidden="true">·</span>
+  <span>Magenta RealTime 3</span>
+</footer>
+
+<!-- mobile sticky transport -->
+<div class="mobile-bar" id="mobileBar">
+  <div class="mobile-status">
+    <span class="status-dot" aria-hidden="true"></span>
+    <span id="mobileStatus">Checking…</span>
+  </div>
+  <button class="btn" id="mobileButton" type="button" data-mode="start">
+    <span class="mobile-label">Start</span>
+    <span class="spinner" aria-hidden="true"></span>
+  </button>
+</div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<div class="tipbox" id="tipbox" role="tooltip" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
