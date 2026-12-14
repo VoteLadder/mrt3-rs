@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0d12">
 <title>MRT3 — live backing band</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -173,27 +174,71 @@
   <!-- ─────────────── right column ─────────────── -->
   <div class="col col-run">
 
-    <section class="card transport" id="transport" aria-labelledby="transportTitle">
+    <section class="card" id="micCard" aria-labelledby="micTitle">
       <header class="card-head">
         <span class="step step-2">2</span>
         <div>
-          <h2 id="transportTitle">Start playing</h2>
+          <h2 id="micTitle">Check your mic</h2>
+          <p>Six seconds. Stay quiet for two, then play or talk.</p>
+        </div>
+        <button class="tip" type="button"
+          data-tip="The computer reads its own microphone directly, so this page never asks for browser microphone permission. The test plays the six seconds back on your headphones so you can hear exactly what MRT3 hears. Nothing is saved."
+          aria-label="Help: microphone check">?</button>
+      </header>
+
+      <dl class="rig" id="rig">
+        <div><dt>Mic</dt><dd id="rigInput">Looking…</dd></div>
+        <div><dt>Headphones</dt><dd id="rigOutput">Looking…</dd></div>
+      </dl>
+
+      <div class="level" aria-hidden="true">
+        <div class="level-track">
+          <span class="level-fill" id="levelFill"></span>
+          <span class="level-mark level-room" id="levelRoom" hidden></span>
+          <span class="level-mark level-gate" id="levelGate"></span>
+        </div>
+        <div class="range-hints"><span>−80 dB</span><span id="levelReadout">—</span><span>0 dB</span></div>
+      </div>
+
+      <button class="btn wide" id="micTest" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+        <span id="micTestLabel">Test mic &amp; play it back</span>
+      </button>
+      <p class="mic-result" id="micResult" role="status" data-tone="idle">Not tested yet.</p>
+
+      <div class="field gate-field">
+        <div class="field-head">
+          <label for="gateDb">Band starts when sound is above</label>
+          <button class="tip" type="button"
+            data-tip="MRT3 waits in silence until your input stays above this level for a moment, so it never plays over nothing. The mic test sets it for you. Slide left if the band never starts, right if room noise starts it."
+            aria-label="Help: start level">?</button>
+          <output class="value" id="gateValue" for="gateDb">−38 dB</output>
+        </div>
+        <input type="range" id="gateDb" min="-60" max="-20" step="1" value="-38" aria-describedby="gateHints">
+        <div class="range-hints" id="gateHints"><span>quiet sounds</span><span>loud sounds only</span></div>
+      </div>
+    </section>
+
+    <section class="card transport" id="transport" aria-labelledby="transportTitle">
+      <header class="card-head">
+        <span class="step step-3">3</span>
+        <div>
+          <h2 id="transportTitle">Play</h2>
           <p id="transportSub">The model warms up once, then listens and answers.</p>
         </div>
       </header>
 
-      <label style="display:flex;align-items:center;gap:10px;margin:14px 0"><input type="checkbox" id="saveBand" style="width:20px;height:20px;accent-color:#ffc15a"> Record band only (WAV)</label>
-      <p style="font-size:13px;margin-bottom:12px">Select before Start. Stop to save. No direct mic track. Anyone on home Wi-Fi can replay saved takes.</p>
-      <div style="margin:12px 0"><span id="signalText">Input level · Press Start to listen</span>
-      <meter id="signalMeter" aria-label="Microphone level in dBFS" min="-80" max="0" value="-80" style="display:block;width:100%;height:20px"></meter></div>
-      <div style="margin:12px 0;line-height:1.5">
-        <p>The computer reads the microphone directly. No browser permission is needed.</p>
-        <button class="btn" id="micTest" type="button">Test microphone &amp; replay</button>
-        <p id="micResult" role="status">Stay quiet for 2 seconds, then play or speak for 4 seconds. Then listen on your selected output. Nothing is saved.</p>
-        <label for="gateDb">Start level: <output id="gateValue">−38</output> dBFS</label>
-        <input type="range" style="width:100%" id="gateDb" min="-60" max="-20" value="-38">
-        <small>Left: quieter sounds trigger the band. Right: louder sounds only.</small>
+      <div class="field row-field">
+        <div class="switch-text">
+          <label for="saveBand">Record this take</label>
+          <small>Saves the band's part as a WAV when you press Stop.</small>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="saveBand">
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        </label>
       </div>
+
       <button class="transport-btn" id="mainButton" type="button" data-mode="start">
         <span class="transport-icon" aria-hidden="true">
           <svg class="ic-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5a1 1 0 0 1 1.5-.87l9 6.5a1 1 0 0 1 0 1.74l-9 6.5A1 1 0 0 1 8 18.5z"/></svg>
@@ -203,16 +248,10 @@
         <span class="transport-label" id="mainButtonLabel">Start</span>
       </button>
 
+      <p class="listen-state" id="signalText" data-tone="idle">Press Start, wait for “Listening”, then play.</p>
       <p class="transport-note" id="transportNote">Starting loads the model and opens your audio devices. First start can take a minute.</p>
-
       <p class="inline-error" id="actionError" role="alert" hidden></p>
 
-      <div id="takes" hidden style="margin:14px 0">
-        <label for="takeList">Saved takes</label>
-        <select id="takeList" style="width:100%;margin:8px 0"></select>
-        <audio id="replay" controls preload="metadata" style="width:100%;display:block"></audio>
-        <a id="downloadTake" download style="color:#ffcb76;display:inline-block;margin-top:8px">Download WAV</a>
-      </div>
       <dl class="stats">
         <div><dt>Elapsed</dt><dd id="statElapsed">0:00</dd></div>
         <div><dt>Band</dt><dd id="statRole">Bass</dd></div>
@@ -222,7 +261,7 @@
 
     <section class="card live" id="liveCard" aria-labelledby="liveTitle">
       <header class="card-head">
-        <span class="step step-3">3</span>
+        <span class="step step-4">4</span>
         <div>
           <h2 id="liveTitle">Change it live</h2>
           <p>No need to stop — talk to the band mid-song.</p>
@@ -268,21 +307,31 @@
       </div>
     </section>
 
-    <section class="card logs" aria-labelledby="logsTitle">
+    <section class="card takes" id="takes" aria-labelledby="takesTitle" hidden>
       <header class="card-head tight">
+        <div class="logs-title"><h2 id="takesTitle">Recordings</h2><span class="badge" id="takeCount">0</span></div>
+        <a class="ghost-btn" id="downloadTake" download>Download</a>
+      </header>
+      <div class="select-wrap"><select id="takeList" aria-label="Saved take"></select></div>
+      <audio id="replay" controls preload="metadata"></audio>
+      <p class="hint">Band part only, as generated. Everyone on your home network can play these.</p>
+    </section>
+
+    <details class="card logs" id="logsCard">
+      <summary class="card-head tight">
         <div class="logs-title">
-          <h2 id="logsTitle">Activity</h2>
+          <h2 id="logsTitle">Engine log</h2>
           <span class="badge" id="logCount" title="Log lines">0 lines</span>
         </div>
         <div class="logs-tools">
           <button class="ghost-btn" id="copyLogs" type="button" title="Copy the log to the clipboard">Copy</button>
           <button class="ghost-btn" id="toggleScroll" type="button" aria-pressed="true" title="Follow new lines">Follow</button>
         </div>
-      </header>
+      </summary>
       <div class="console" id="console" role="log" aria-live="off" tabindex="0">
         <p class="console-empty">Nothing yet. Messages from the engine show up here.</p>
       </div>
-    </section>
+    </details>
   </div>
 </main>
 

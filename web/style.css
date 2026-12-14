@@ -887,3 +887,92 @@ input[type="range"]:disabled { opacity: .45; }
     transition-duration: .01ms !important;
   }
 }
+
+/* ── mic check card ───────────────────────────────────── */
+.step-4 { background: linear-gradient(150deg, #ffb3b3, var(--red)); color: #3a0d0d; }
+
+.rig {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.rig > div {
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.rig dt {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: .11em;
+  color: var(--faint);
+}
+.rig dd {
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.level { margin-bottom: 14px; }
+.level-track {
+  position: relative;
+  height: 14px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.level-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0%;
+  background: linear-gradient(90deg, #5b6478, #8a93a8);
+  transition: width .12s linear, background .2s;
+}
+.level-fill[data-over="true"] { background: linear-gradient(90deg, #22a872, var(--green)); }
+.level-mark {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+}
+.level-gate { background: var(--amber); box-shadow: 0 0 6px rgba(255, 182, 72, .8); }
+.level-room { background: rgba(255, 255, 255, .45); }
+.level-mark[hidden] { display: none; }
+#levelReadout { font-family: var(--mono); color: var(--muted); }
+
+.btn.wide { width: 100%; justify-content: center; gap: 9px; }
+.btn.wide svg { width: 18px; height: 18px; }
+
+.mic-result, .listen-state {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+}
+.listen-state { text-align: center; margin-top: 12px; }
+[data-tone="quiet"] { border-color: rgba(155, 140, 255, .4); color: #d4ccff; background: rgba(155, 140, 255, .1); }
+[data-tone="wait"]  { border-color: rgba(255, 182, 72, .45); color: #ffd79a; background: rgba(255, 182, 72, .09); }
+[data-tone="warm"]  { border-color: rgba(255, 182, 72, .3); color: var(--amber); }
+[data-tone="good"], [data-tone="go"] { border-color: rgba(61, 220, 151, .45); color: #aef3d2; background: rgba(61, 220, 151, .09); }
+[data-tone="bad"]   { border-color: rgba(255, 115, 115, .4); color: #ffc0c0; background: rgba(255, 115, 115, .09); }
+
+.gate-field { margin-top: 16px; }
+
+.transport-label { font-weight: 700; }
+
+/* ── takes ────────────────────────────────────────────── */
+.takes audio { width: 100%; margin-top: 10px; display: block; }
+.takes .hint { margin-top: 8px; }
+.takes .card-head { justify-content: space-between; }

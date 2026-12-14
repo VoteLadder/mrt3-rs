@@ -37,13 +37,34 @@ class BandSession(Mrt3Session):
             if replay:
                 args.append('--replay-mic')
             self.probing = True
+            self.level = None
         try:
-            run = subprocess.run(args + ['--check-mic'], capture_output=True, text=True, timeout=18, cwd=self.cwd, check=True)
-            frames, noise, peak, sustained = map(float,run.stdout.strip().splitlines()[-1].split())
+            proc = subprocess.Popen(args + ['--check-mic'], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    text=True, cwd=self.cwd, start_new_session=True)
+            def meter():
+                assert proc.stderr is not None
+                for line in proc.stderr:
+                    match = re.fullmatch(r'input_db=(-?\d+) gate=waiting', line.strip())
+                    if match:
+                        with self._lock:
+                            self.level = int(match[1])
+            reader = threading.Thread(target=meter, daemon=True)
+            reader.start()
+            try:
+                out, _ = proc.communicate(timeout=18)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+                raise
+            reader.join(timeout=1)
+            if proc.returncode:
+                raise subprocess.CalledProcessError(proc.returncode, args)
+            frames, noise, peak, sustained = map(float, out.strip().splitlines()[-1].split())
             return dict(frames=int(frames), noise=noise, peak=peak, sustained=sustained)
         finally:
             with self._lock:
                 self.probing = False
+                self.level = None
     level = None
     gate_open = False
 
@@ -59,7 +80,26 @@ class BandSession(Mrt3Session):
         with self._lock:
             result = super().status()
             live = result['state'] == 'running'
-            return dict(result, gate_db=self.gate_db, input_db=self.level if live else None, gate_open=live and self.gate_open)
+            return dict(result, gate_db=self.gate_db, probing=self.probing,
+                        input_db=self.level if live or self.probing else None,
+                        gate_open=live and self.gate_open)
+
+    def devices(self, *, refresh=False):
+        result = super().devices(refresh=refresh)
+        labels = {}
+        for kind, key in (('SOURCE', 'input'), ('SINK', 'output')):
+            try:
+                info = subprocess.run(['wpctl', 'inspect', f'@DEFAULT_AUDIO_{kind}@'], capture_output=True,
+                                      text=True, timeout=3).stdout
+                name = re.search(r'node\.description = "([^"]+)"', info)
+                channels = re.search(r'audio\.channels = "(\d+)"', info)
+            except (OSError, subprocess.SubprocessError):
+                name = channels = None
+            if name:
+                labels[key] = name[1]
+                if channels:
+                    labels[key + '_channels'] = int(channels[1])
+        return dict(result, system=labels)
 
     def start(self, payload=None):
         with self._lock:
@@ -143,7 +183,7 @@ class HomeHandler(RequestHandler):
         return True
 
     def _serve_static(self, url_path: str) -> None:
-        if url_path in ('/', '/index.html', '/style.css', '/app.js'):
+        if url_path in ('/', '/index.html', '/style.css', '/app.js', '/favicon.svg'):
             super()._serve_static(url_path)
         else:
             self._error(404, 'Not found')

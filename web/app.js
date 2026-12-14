@@ -207,7 +207,7 @@
 
   function nextDelay() {
     if (document.hidden) return 4000;
-    if (state.mode === 'running') return 180;
+    if (state.mode === 'running' || state.probing) return 180;
     if (state.busy || Date.now() < state.pendingActionUntil) return 700;
     if (state.mode === 'loading' || state.mode === 'stopping' || state.mode === 'running') return 1000;
     return 2500;
@@ -302,10 +302,20 @@
 
     const live = next === 'running';
     if (live || next === 'loading') player.pause();
-    const level = live && Number.isFinite(data.input_db) ? data.input_db : null;
-    document.getElementById('signalMeter').value = level ?? -80;
-    document.getElementById('signalText').textContent = !live ? 'Input level · Press Start to listen' :
-      (level === null ? 'Checking input…' : `Input ${level} dBFS · ${data.gate_open ? 'Band started' : `Listening · play above ${data.gate_db} dBFS`}`);
+    state.probing = !!data.probing;
+    const level = (live || state.probing) && Number.isFinite(data.input_db) ? data.input_db : null;
+    renderLevel(level);
+    if (!state.gateSynced && Number.isFinite(data.gate_db)) {
+      state.gateSynced = true;
+      gateDb.value = String(clamp(data.gate_db, -60, -20));
+      showGate();
+    }
+    let tone = 'idle', text = 'Press Start, wait for “Listening”, then play.';
+    if (next === 'loading') { tone = 'warm'; text = 'Loading the model — about 20 seconds…'; }
+    else if (live && data.gate_open) { tone = 'go'; text = 'Band is playing along.'; }
+    else if (live) { tone = 'wait'; text = `Listening — play above ${gateDb.value} dB to bring the band in.`; }
+    signalText.dataset.tone = tone;
+    signalText.textContent = text;
     if (live) ui.statusLabel.textContent = data.gate_open ? 'Playing' : 'Listening';
     if (data.offset_ms != null && next === 'running') {
       const v = Number(data.offset_ms);
@@ -416,7 +426,10 @@
       const outputs = toOptions(data?.outputs ?? data?.output ?? []);
       state.endpoints = { inputs, outputs };
       state.devicesLoaded = true;
+      state.system = data?.system || {};
       renderDevices();
+      if (state.system.input_channels === 1 && !state.monoChosen && state.mode !== 'running') ui.mono.checked = true;
+      renderRig(state.system);
       if (!inputs.length || !outputs.length) {
         toast('The engine reported no audio devices. Check what is plugged into the machine.', 'error', 7000);
       } else if (announce) {
@@ -681,6 +694,7 @@
       if (!files.length || list.options[0]?.value === files[0]) return;
       list.replaceChildren(...files.map(name => new Option(name.replace(/^band-(....)(..)(..)-(..)(..)(..)-.*/, '$1-$2-$3  $4:$5:$6') + (name.endsWith('demo.wav') ? ' · Demo' : ''), name)));
       document.getElementById('takes').hidden = false;
+      document.getElementById('takeCount').textContent = String(files.length);
       selectTake();
     } catch (err) { console.warn('Cannot load recordings', err); }
   }
@@ -689,27 +703,84 @@
 
   const gateDb = document.getElementById('gateDb');
   const micTest = document.getElementById('micTest');
+  const micTestLabel = document.getElementById('micTestLabel');
   const micResult = document.getElementById('micResult');
-  function showGate() { document.getElementById('gateValue').textContent = gateDb.value; }
-  gateDb.oninput = showGate;
-  micTest.onclick = async () => {
-    if (state.busy) return;
-    player.pause(); state.busy = true; renderTransport();
-    micResult.textContent = 'Listening — stay quiet…';
-    const replayTimer = setTimeout(()=>{micResult.textContent='Playing back your microphone…';},6200);
-    const timer = setTimeout(()=>{micResult.textContent='Play or speak now…';},2000);
+  const signalText = document.getElementById('signalText');
+  const levelFill = document.getElementById('levelFill');
+  const levelGate = document.getElementById('levelGate');
+  const levelRoom = document.getElementById('levelRoom');
+  const levelReadout = document.getElementById('levelReadout');
+  const pct = db => clamp((db + 80) / 80 * 100, 0, 100);
+  function showGate() {
+    document.getElementById('gateValue').textContent = `${gateDb.value.replace('-', '−')} dB`;
+    levelGate.style.left = pct(Number(gateDb.value)) + '%';
+  }
+  function renderLevel(db) {
+    if (db === null) {
+      levelFill.style.width = '0%';
+      levelFill.dataset.over = 'false';
+      levelReadout.textContent = state.probing ? 'listening…' : '—';
+      return;
+    }
+    levelFill.style.width = pct(db) + '%';
+    levelFill.dataset.over = String(db >= Number(gateDb.value));
+    levelReadout.textContent = `${String(db).replace('-', '−')} dB`;
+  }
+  function setResult(tone, text) { micResult.dataset.tone = tone; micResult.textContent = text; }
+  const fmt = n => `${String(Math.round(n)).replace('-', '−')} dB`;
+  gateDb.addEventListener('input', showGate);
+  showGate();
+  micTest.addEventListener('click', async () => {
+    if (state.busy || state.mode === 'running' || state.mode === 'loading') return;
+    player.pause();
+    state.busy = true; state.probing = true; renderTransport();
+    micTest.dataset.busy = 'true';
+    const steps = [
+      [0, 'quiet', 'Stay quiet…', 'Recording the room — stay quiet for 2 seconds.'],
+      [2000, 'wait', 'Play now…', 'Now play or talk for 4 seconds.'],
+      [6200, 'warm', 'Playing back…', 'Playing back what MRT3 heard on your headphones.']
+    ];
+    const timers = steps.map(([ms, tone, label, text]) => setTimeout(() => { micTestLabel.textContent = label; setResult(tone, text); }, ms));
+    schedulePoll(150);
     try {
-      const r = await api('/api/mic-test',{method:'POST',body:JSON.stringify({input_device:ui.inputDevice.value,output_device:ui.outputDevice.value,mono:ui.mono.checked,replay:true})},20000);
-      const summary = `Room ${r.noise} · Peak ${r.peak} · Sustained ${r.sustained} dBFS. `;
-      if (r.peak <= -95) micResult.textContent = 'No signal. Check the headset mute switch and input device.';
-      else if (r.sustained < r.noise+8 || r.sustained < -58) micResult.textContent = summary+'No clear change. Move closer or check the input and repeat.';
-      else {
-        gateDb.value = String(Math.round(Math.max(-60,Math.min(-30,r.sustained-3,Math.max(-46,r.noise+9)))));
-        showGate(); micResult.textContent = summary+'Signal detected. Start level adjusted. Press Start and play again.';
+      const r = await api('/api/mic-test', { method: 'POST', body: JSON.stringify({
+        input_device: ui.inputDevice.value, output_device: ui.outputDevice.value, mono: ui.mono.checked, replay: true }) }, 22000);
+      levelRoom.hidden = false;
+      levelRoom.style.left = pct(r.noise) + '%';
+      const facts = `Room ${fmt(r.noise)}, your sound ${fmt(r.sustained)}.`;
+      if (r.peak <= -95) {
+        setResult('bad', 'Silence — no signal at all. Check the headset mute switch, then the mic chosen in step 1.');
+      } else if (r.sustained < r.noise + 8 || r.sustained < -58) {
+        setResult('bad', `${facts} Your sound was barely louder than the room. Move the mic closer or play louder, then test again.`);
+      } else {
+        gateDb.value = String(Math.round(Math.max(-60, Math.min(-30, r.sustained - 3, Math.max(-46, r.noise + 9)))));
+        showGate();
+        setResult('good', `${facts} Mic works. Start level set to ${fmt(Number(gateDb.value))}. Press Start.`);
       }
-    } catch(e) {micResult.textContent=e.message;}
-    finally {clearTimeout(timer);clearTimeout(replayTimer);state.busy=false;renderTransport();}
-  };
+    } catch (e) {
+      setResult('bad', e.message);
+    } finally {
+      timers.forEach(clearTimeout);
+      micTestLabel.textContent = 'Test mic & play it back';
+      delete micTest.dataset.busy;
+      state.busy = false; state.probing = false;
+      renderLevel(null); renderTransport(); schedulePoll(300);
+    }
+  });
+
+  function renderRig(system) {
+    const tidy = s => s.replace(/\s+with microphone/i, '').replace(/\s+(Mono|Analog Stereo|Digital Stereo.*|Stereo)$/i, '');
+    const name = (sel, sys, fallback) => {
+      const chosen = sel.value;
+      if (/^(pipewire|default|pulse)$/i.test(chosen) && sys) return tidy(sys);
+      return sel.selectedOptions[0]?.textContent || fallback;
+    };
+    const ch = system?.input_channels;
+    document.getElementById('rigInput').textContent = name(ui.inputDevice, system?.input, 'Not selected') + (ch === 1 ? ' · mono' : '');
+    document.getElementById('rigOutput').textContent = name(ui.outputDevice, system?.output, 'Not selected');
+    document.getElementById('rigInput').title = system?.input || '';
+    document.getElementById('rigOutput').title = system?.output || '';
+  }
 
   function renderTransport() {
     const mode = state.mode;
@@ -979,6 +1050,9 @@
 
     ui.refreshDevices.addEventListener('click', () => loadDevices({ announce: true }));
 
+    ui.inputDevice.addEventListener('change', () => renderRig(state.system));
+    ui.outputDevice.addEventListener('change', () => renderRig(state.system));
+    ui.mono.addEventListener('change', () => { state.monoChosen = true; });
     ui.mix.addEventListener('input', () => { state.mixDragging = true; renderMix(); });
     ui.mix.addEventListener('change', () => { state.mixDragging = false; renderMix(); });
 

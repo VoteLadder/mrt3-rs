@@ -480,6 +480,11 @@ fn main() -> Result<()> {
         while start.elapsed() < Duration::from_secs(6) {
             if let Ok(x) = w.incoming.pop() {
                 levels.push(level_db(&x));
+                if levels.len() % 5 == 0 {
+                    let recent = &levels[levels.len() - 5..];
+                    let peak = recent.iter().copied().fold(-100f32, f32::max);
+                    eprintln!("input_db={peak:.0} gate=waiting");
+                }
                 if o.replay_mic {
                     preview.push(x);
                 }
